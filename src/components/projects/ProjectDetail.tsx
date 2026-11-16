@@ -250,3 +250,4 @@ export default function ProjectDetail({ project }: ProjectDetailProps) {
     </section>
   );
 }
+

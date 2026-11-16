@@ -111,3 +111,4 @@ export default function ProjectsFilter({ projects }: ProjectsFilterProps) {
     </section>
   );
 }
+
