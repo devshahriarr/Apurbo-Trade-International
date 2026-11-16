@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 import {
     getCompany,
@@ -29,8 +30,14 @@ export default function Footer() {
                             href="/"
                             className="ati-focus inline-flex items-center gap-3 rounded-lg"
                         >
-                            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-white text-sm font-bold text-ati-navy">
-                                ATI
+                            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1">
+                                <Image
+                                    src="/images/logo/logo 01.PNG"
+                                    alt={`${company.shortName} logo`}
+                                    fill
+                                    sizes="48px"
+                                    className="object-contain p-1"
+                                />
                             </div>
 
                             <div>

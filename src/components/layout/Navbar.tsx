@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 import { getCompany, getNavigation } from "@/lib/data";
 import MobileMenu from "./MobileMenu";
@@ -17,8 +18,16 @@ export default function Navbar() {
                         className="ati-focus flex items-center gap-3"
                         aria-label={`${company.name} home`}
                     >
-                        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-ati-navy text-sm font-bold text-white">
-                            ATI
+                        {/* Logo Image */}
+                        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg">
+                            <Image
+                                src="/images/logo/logo 01.PNG"
+                                alt={`${company.shortName} logo`}
+                                fill
+                                sizes="44px"
+                                className="object-contain"
+                                priority
+                            />
                         </div>
 
                         <div className="hidden sm:block">
