@@ -5,7 +5,17 @@ import { canAccessBusiness, getAdminUser, hasMinimumRole } from "@/lib/admin-aut
 import { prisma } from "@/lib/prisma";
 import { apiError, apiForbidden, apiNotFound, apiUnauthorized } from "@/lib/api-response";
 
-const businessPatch = z.object({ name: z.string().trim().min(2).optional(), nameBn: z.string().nullable().optional(), logo: z.string().url().nullable().or(z.literal("")).optional(), address: z.string().nullable().optional(), phone: z.string().nullable().optional(), email: z.string().email().nullable().or(z.literal("")).optional(), website: z.string().url().nullable().or(z.literal("")).optional(), footerText: z.string().nullable().optional(), currency: z.string().trim().length(3).optional(), isActive: z.boolean().optional() }).strict();
+const logoSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === "" || val.startsWith("/") || /^https?:\/\//i.test(val),
+    "Logo must be a valid URL or a local path starting with /"
+  )
+  .nullable()
+  .optional();
+
+const businessPatch = z.object({ name: z.string().trim().min(2).optional(), nameBn: z.string().nullable().optional(), logo: logoSchema, address: z.string().nullable().optional(), phone: z.string().nullable().optional(), email: z.string().email().nullable().or(z.literal("")).optional(), website: z.string().url().nullable().or(z.literal("")).optional(), footerText: z.string().nullable().optional(), currency: z.string().trim().length(3).optional(), isActive: z.boolean().optional() }).strict();
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;

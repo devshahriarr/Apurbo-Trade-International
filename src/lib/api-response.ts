@@ -32,3 +32,4 @@ export function apiForbidden(message = "Insufficient permissions") {
 export function apiNotFound(message = "Resource not found") {
   return apiError(message, 404);
 }
+

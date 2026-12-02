@@ -1,18 +1,74 @@
 import { NextResponse } from "next/server";
-import { getAdminUser } from "@/lib/admin-auth";
+import { UserRole } from "@prisma/client";
+import { requireBusinessAccess } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
-  const user = await getAdminUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const businessId = new URL(request.url).searchParams.get("businessId");
-  if (!businessId || !(await prisma.businessMember.findUnique({ where: { userId_businessId: { userId: user.id, businessId } } }))) return NextResponse.json({ error: "Business not found" }, { status: 404 });
-  const [documents, invoices, challans, projects, recent] = await Promise.all([
+  const auth = await requireBusinessAccess(request, UserRole.VIEWER);
+  if ("response" in auth) return auth.response;
+  const { businessId } = auth;
+
+  const [
+    documents,
+    invoices,
+    challans,
+    projects,
+    draftCount,
+    issuedCount,
+    cancelledCount,
+    issuedInvoiceAgg,
+    recent,
+    recentAudit,
+  ] = await Promise.all([
     prisma.document.count({ where: { businessId } }),
     prisma.document.count({ where: { businessId, documentType: "INVOICE" } }),
-    prisma.document.count({ where: { businessId, documentType: "DELIVERY_CHALLAN" } }),
+    prisma.document.count({
+      where: { businessId, documentType: "DELIVERY_CHALLAN" },
+    }),
     prisma.project.count({ where: { businessId } }),
-    prisma.document.findMany({ where: { businessId }, include: { party: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 6 }),
+    prisma.document.count({ where: { businessId, status: "DRAFT" } }),
+    prisma.document.count({ where: { businessId, status: "ISSUED" } }),
+    prisma.document.count({ where: { businessId, status: "CANCELLED" } }),
+    prisma.document.aggregate({
+      where: {
+        businessId,
+        documentType: "INVOICE",
+        status: "ISSUED",
+      },
+      _sum: { totalAmount: true },
+    }),
+    prisma.document.findMany({
+      where: { businessId },
+      include: {
+        party: { select: { name: true } },
+        project: { select: { name: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 6,
+    }),
+    prisma.auditLog.findMany({
+      where: { document: { businessId } },
+      include: {
+        user: { select: { name: true } },
+        document: { select: { documentNumber: true, documentType: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+    }),
   ]);
-  return NextResponse.json({ documents, invoices, challans, projects, recent });
+
+  return NextResponse.json({
+    documents,
+    invoices,
+    challans,
+    projects,
+    statusCounts: {
+      draft: draftCount,
+      issued: issuedCount,
+      cancelled: cancelledCount,
+    },
+    issuedInvoiceTotal: issuedInvoiceAgg._sum.totalAmount?.toString() ?? "0",
+    recent,
+    recentAudit,
+  });
 }

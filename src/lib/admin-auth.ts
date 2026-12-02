@@ -1,8 +1,11 @@
 import { getServerSession } from "next-auth";
 import { UserRole } from "@prisma/client";
+import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { apiError, apiForbidden, apiUnauthorized } from "@/lib/api-response";
+
+const uuidSchema = z.string().uuid();
 
 const ROLE_RANKS: Record<UserRole, number> = {
   OWNER: 4,
@@ -25,6 +28,7 @@ export async function getAdminUser() {
 }
 
 export async function canAccessBusiness(userId: string, businessId: string) {
+  if (!uuidSchema.safeParse(businessId).success) return null;
   const membership = await prisma.businessMember.findUnique({
     where: { userId_businessId: { userId, businessId } },
     select: { role: true, business: true },
@@ -34,7 +38,8 @@ export async function canAccessBusiness(userId: string, businessId: string) {
 
 export async function requireBusinessAccess(
   request: Request,
-  requiredRole: UserRole = UserRole.VIEWER
+  requiredRole: UserRole = UserRole.VIEWER,
+  explicitBusinessId?: string | null
 ) {
   const user = await getAdminUser();
   if (!user) {
@@ -42,10 +47,14 @@ export async function requireBusinessAccess(
   }
 
   const url = new URL(request.url);
-  const businessId = url.searchParams.get("businessId");
+  const businessId = explicitBusinessId ?? url.searchParams.get("businessId");
 
   if (!businessId) {
-    return { response: apiError("businessId parameter is required", 400) };
+    return { response: apiError("businessId is required", 400) };
+  }
+
+  if (!uuidSchema.safeParse(businessId).success) {
+    return { response: apiError("businessId must be a valid UUID", 400) };
   }
 
   const membership = await canAccessBusiness(user.id, businessId);

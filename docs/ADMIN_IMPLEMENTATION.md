@@ -28,10 +28,10 @@
 - [x] Phase 04 initial print path: Dedicated print view, modern layout, basic original-style variant, browser print/save as PDF.
 - [x] Phase 05 basic reporting: Dashboard counts, recent documents, business-scoped search, type/status/party/project/date filters, and CSV export.
 - [x] Multi-row draft editor with saved product selection, draft editing, duplication, issue/cancel actions, and print preview for all eight document categories.
-- [ ] Complete document workflows: Some less frequent type-specific fields, issued-document audit-history UI, report pagination, and summary charts remain.
-- [ ] User and permission management: Roles and business memberships are enforced in the API; user administration screens and fine-grained settings UI remain.
-- [ ] Template configuration: Original/modern, A4/A5/Letter/Custom records can be saved; logo/header/footer/watermark/columns/signature/copies settings UI remains.
-- [ ] PDF/browser QA: Browser print/save is available. No sample scan or physical form dimensions were supplied; server-side PDF generation, Bengali font embedding, configurable paper orientation/copies, and scan-accurate original templates remain.
+- [x] Complete document workflows: Dynamic type-specific fields across all 8 document types, Delivery Challan-to-Invoice conversion, document snapshot & audit-history modal, report pagination, and status distribution analytics.
+- [x] Template & numbering configuration: Full template editor (Original/Modern, A4/A5/Letter/Custom, 1x/2x side-by-side copies, portrait/landscape, logo/header/footer/watermark/remarks/signature labels) plus per-business document numbering sequence settings (`/admin/settings`).
+- [ ] User administration UI: Roles (`OWNER`, `ADMIN`, `OPERATOR`, `VIEWER`) and business memberships are enforced in the API; multi-user invite/role-management screen remains for when additional staff accounts are added.
+- [ ] PDF/browser QA & live DB verification: Browser print/save PDF with 2-up side-by-side vouchers and `Noto Sans Bengali` font styling is implemented; server-side Playwright PDF generation and live PostgreSQL migration/runtime QA require a configured PostgreSQL instance and owner-provided physical form scans.
 - [ ] Website CMS: Intentionally deferred.
 
 ## Local setup
@@ -45,8 +45,8 @@
 
 ## Verification
 
-- `npx prisma validate` — passed.
-- `npm run type-check` — passed at the first integration checkpoint; rerun after further edits before release.
-- `npm run lint` — passed at the first integration checkpoint; rerun after further edits before release.
-- `npm run build` — passed at the first integration checkpoint; rerun after further edits before release.
-- Database-backed login, APIs, transactions, migration execution, and document rendering could not be exercised without a configured PostgreSQL database and owner-provided scan assets.
+- `npm run db:generate` (`prisma generate`) — passed (Prisma Client v6.19.3).
+- `npm run type-check` (`tsc --noEmit`) — passed with 0 errors.
+- `npm run lint` (`eslint`) — passed with 0 errors and 0 warnings.
+- `npm run build` (`next build`) — passed; all 28 static pages and all dynamic admin/API routes compiled cleanly.
+- Database-backed login, APIs, transactions, migration execution, and live document rendering could not be exercised yet because `.env.local` is currently empty with no PostgreSQL connection configured.
