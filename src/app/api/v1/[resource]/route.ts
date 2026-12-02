@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma, DocumentType, PartyType, ProjectType, ProjectStatus } from "@prisma/client";
-import { canAccessBusiness, getAdminUser } from "@/lib/admin-auth";
+import { Prisma, DocumentType, PartyType, ProjectType, ProjectStatus, UserRole } from "@prisma/client";
+import { requireBusinessAccess } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { amountInWords } from "@/features/documents/amount-words";
+import { apiError, apiForbidden, apiNotFound } from "@/lib/api-response";
 
 const resourceSchema = z.enum(["parties", "projects", "products", "documents"]);
 const base = z.object({ businessId: z.string().uuid() });
@@ -15,22 +16,11 @@ const recordSchema = z.discriminatedUnion("resource", [
   z.object({ resource: z.literal("documents"), ...base.shape, documentType: z.nativeEnum(DocumentType), partyId: z.string().uuid().optional().nullable(), projectId: z.string().uuid().optional().nullable(), templateId: z.string().uuid().optional().nullable(), documentDate: z.coerce.date().optional(), validUntil: z.coerce.date().optional().nullable(), referenceNumber: z.string().optional().nullable(), subject: z.string().optional().nullable(), notes: z.string().optional().nullable(), terms: z.string().optional().nullable(), partyRole: z.enum(["CUSTOMER", "SUPPLIER", "CONTRACTOR", "RECEIVER", "OTHER"]).optional(), discountType: z.enum(["FIXED", "PERCENTAGE"]).optional().nullable(), discountValue: z.coerce.number().nonnegative().optional().nullable(), taxRate: z.coerce.number().nonnegative().optional().nullable(), items: z.array(itemSchema).default([]), customFields: z.record(z.string(), z.unknown()).default({}) }),
 ]);
 
-async function access(request: Request) {
-  const user = await getAdminUser();
-  if (!user) return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  const url = new URL(request.url);
-  const businessId = url.searchParams.get("businessId");
-  if (!businessId) return { response: NextResponse.json({ error: "businessId is required" }, { status: 400 }) };
-  const membership = await canAccessBusiness(user.id, businessId);
-  if (!membership) return { response: NextResponse.json({ error: "Business not found" }, { status: 404 }) };
-  return { user, businessId, role: membership.role };
-}
-
 export async function GET(request: Request, context: { params: Promise<{ resource: string }> }) {
   const { resource } = await context.params;
   const parsedResource = resourceSchema.safeParse(resource);
-  if (!parsedResource.success) return NextResponse.json({ error: "Unknown resource" }, { status: 404 });
-  const auth = await access(request);
+  if (!parsedResource.success) return apiNotFound("Unknown resource");
+  const auth = await requireBusinessAccess(request, UserRole.VIEWER);
   if ("response" in auth) return auth.response;
   const { businessId } = auth;
   const params = new URL(request.url).searchParams;
@@ -47,10 +37,9 @@ export async function GET(request: Request, context: { params: Promise<{ resourc
 export async function POST(request: Request, context: { params: Promise<{ resource: string }> }) {
   const { resource } = await context.params;
   const parsedResource = resourceSchema.safeParse(resource);
-  if (!parsedResource.success) return NextResponse.json({ error: "Unknown resource" }, { status: 404 });
-  const auth = await access(request);
+  if (!parsedResource.success) return apiNotFound("Unknown resource");
+  const auth = await requireBusinessAccess(request, UserRole.OPERATOR);
   if ("response" in auth) return auth.response;
-  if (["VIEWER"].includes(auth.role)) return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
   const body = await request.json().catch(() => null);
   const parsed = recordSchema.safeParse({ ...body, resource });
   if (!parsed.success) return NextResponse.json({ error: "Invalid input", details: parsed.error.flatten() }, { status: 400 });

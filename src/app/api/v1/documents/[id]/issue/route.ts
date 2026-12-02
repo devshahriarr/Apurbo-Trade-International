@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { canAccessBusiness, getAdminUser } from "@/lib/admin-auth";
+import { Prisma, UserRole } from "@prisma/client";
+import { canAccessBusiness, getAdminUser, hasMinimumRole } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import { apiError, apiForbidden, apiNotFound, apiUnauthorized } from "@/lib/api-response";
 
 const prefixes: Record<string, string> = { INVOICE: "INV", DELIVERY_CHALLAN: "DC", CASH_MEMO: "CM", MONEY_RECEIPT: "MR", QUOTATION: "QT", PURCHASE_ORDER: "PO", WORK_ORDER: "WO", OTHER: "DOC" };
 const shortBusiness = (name: string) => name.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 3) || "BIZ";
@@ -9,13 +10,13 @@ const shortBusiness = (name: string) => name.replace(/[^a-zA-Z]/g, "").toUpperCa
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const user = await getAdminUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return apiUnauthorized();
   const document = await prisma.document.findFirst({ where: { id } });
-  if (!document) return NextResponse.json({ error: "Document not found" }, { status: 404 });
+  if (!document) return apiNotFound("Document not found");
   const membership = await canAccessBusiness(user.id, document.businessId);
-  if (!membership) return NextResponse.json({ error: "Document not found" }, { status: 404 });
-  if (["VIEWER", "OPERATOR"].includes(membership.role)) return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-  if (document.status !== "DRAFT") return NextResponse.json({ error: "Only drafts can be issued" }, { status: 409 });
+  if (!membership) return apiNotFound("Document not found");
+  if (!hasMinimumRole(membership.role, UserRole.ADMIN)) return apiForbidden("Issuing documents requires Admin role or higher");
+  if (document.status !== "DRAFT") return apiError("Only drafts can be issued", 409);
   const businessName = (document.businessSnapshot as { name?: string }).name ?? "Business";
   const year = "ALL";
   const sequenceKey = { businessId_documentType_fiscalYear: { businessId: document.businessId, documentType: document.documentType, fiscalYear: year } };

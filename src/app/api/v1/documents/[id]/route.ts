@@ -1,30 +1,37 @@
 import { NextResponse } from "next/server";
-import { Prisma, DocumentType } from "@prisma/client";
+import { Prisma, DocumentType, UserRole } from "@prisma/client";
 import { z } from "zod";
-import { canAccessBusiness, getAdminUser } from "@/lib/admin-auth";
+import { canAccessBusiness, getAdminUser, hasMinimumRole } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { amountInWords } from "@/features/documents/amount-words";
+import { apiError, apiForbidden, apiNotFound, apiUnauthorized } from "@/lib/api-response";
 
 const itemSchema = z.object({ productId: z.string().uuid().optional().nullable(), description: z.string().trim().min(1), quantity: z.coerce.number().positive(), unit: z.string().optional().nullable(), rate: z.coerce.number().nonnegative().optional().nullable(), remarks: z.string().optional().nullable() });
 const patchSchema = z.object({ partyId: z.string().uuid().nullable().optional(), projectId: z.string().uuid().nullable().optional(), templateId: z.string().uuid().nullable().optional(), documentDate: z.coerce.date().optional(), validUntil: z.coerce.date().nullable().optional(), referenceNumber: z.string().nullable().optional(), subject: z.string().nullable().optional(), notes: z.string().nullable().optional(), terms: z.string().nullable().optional(), discountType: z.enum(["FIXED", "PERCENTAGE"]).nullable().optional(), discountValue: z.coerce.number().nonnegative().nullable().optional(), taxRate: z.coerce.number().nonnegative().nullable().optional(), items: z.array(itemSchema).optional(), customFields: z.record(z.string(), z.unknown()).optional() });
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params; const user = await getAdminUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await context.params;
+  const user = await getAdminUser();
+  if (!user) return apiUnauthorized();
   const row = await prisma.document.findFirst({ where: { id }, include: { party: true, project: true, template: true, items: { orderBy: { sortOrder: "asc" } } } });
-  if (!row || !(await canAccessBusiness(user.id, row.businessId))) return NextResponse.json({ error: "Document not found" }, { status: 404 });
+  if (!row) return apiNotFound("Document not found");
+  const membership = await canAccessBusiness(user.id, row.businessId);
+  if (!membership) return apiNotFound("Document not found");
   return NextResponse.json(row);
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params; const user = await getAdminUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await context.params;
+  const user = await getAdminUser();
+  if (!user) return apiUnauthorized();
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Invalid input", details: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) return apiError("Invalid input", 400, parsed.error.flatten());
   const document = await prisma.document.findFirst({ where: { id } });
-  if (!document || !(await canAccessBusiness(user.id, document.businessId))) return NextResponse.json({ error: "Document not found" }, { status: 404 });
-  if (["VIEWER", "OPERATOR"].includes((await canAccessBusiness(user.id, document.businessId))?.role ?? "VIEWER")) return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-  if (document.status !== "DRAFT") return NextResponse.json({ error: "Issued and cancelled documents cannot be edited" }, { status: 409 });
+  if (!document) return apiNotFound("Document not found");
+  const membership = await canAccessBusiness(user.id, document.businessId);
+  if (!membership) return apiNotFound("Document not found");
+  if (!hasMinimumRole(membership.role, UserRole.OPERATOR)) return apiForbidden("Editing drafts requires Operator role or higher");
+  if (document.status !== "DRAFT") return apiError("Issued and cancelled documents cannot be edited", 409);
   const data = parsed.data;
   for (const [model, value] of [["party", data.partyId], ["project", data.projectId], ["template", data.templateId]] as const) {
     if (!value) continue;
